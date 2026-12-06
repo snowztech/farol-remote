@@ -113,6 +113,9 @@ func (p *fcmPusher) send(ctx context.Context, request pushRequest, token, room s
 			} `json:"error"`
 		}
 		json.NewDecoder(io.LimitReader(answer.Body, 4096)).Decode(&failure)
+		if answer.StatusCode == http.StatusNotFound || failure.Error.Status == "UNREGISTERED" {
+			return fmt.Errorf("firebase refused: %s: %w", answer.Status, errGone)
+		}
 		if googleErrorStatus.MatchString(failure.Error.Status) {
 			return fmt.Errorf("firebase refused: %s %s", answer.Status, failure.Error.Status)
 		}

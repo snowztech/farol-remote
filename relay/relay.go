@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -29,13 +31,58 @@ type relay struct {
 	rooms map[string]*room
 	// Nil when neither notification provider is configured.
 	push pushSender
+	subs *subscriptions
 	door *door
 	// Counted for the log, which says how much the relay does and never for whom.
 	sent, failed atomic.Int64
 }
 
+// newRelay keeps subscriptions in memory until main gives it a file.
 func newRelay(push pushSender) *relay {
-	return &relay{rooms: map[string]*room{}, push: push, door: newDoor()}
+	subs, err := openSubscriptions(":memory:")
+	if err != nil {
+		panic(err)
+	}
+	return &relay{rooms: map[string]*room{}, push: push, subs: subs, door: newDoor()}
+}
+
+// subscribe saves or removes a subscription and tells the side that asked once it is kept.
+func (r *relay) subscribe(name string, p *peer, message []byte) {
+	var id string
+	var err error
+	if message[0] == frameSubscribe {
+		id, err = r.subs.put(name, message[1:])
+	} else {
+		id = string(message[1:])
+		err = r.subs.remove(name, id)
+	}
+	if err != nil {
+		return
+	}
+	p.send(append([]byte{frameSaved}, id...))
+}
+
+// resolve turns a push to a subscription into one to its token. ok is false when there is nothing to send:
+// the phone unsubscribed, or the subscription is for something else. gone is the id to tell the Mac about.
+func (r *relay) resolve(name string, asked []byte) (out []byte, ok bool, gone string) {
+	var request pushRequest
+	if json.Unmarshal(asked, &request) != nil || request.Subscription == "" {
+		return asked, true, ""
+	}
+	sub, found, err := r.subs.find(name, request.Subscription)
+	if err != nil {
+		return nil, false, ""
+	}
+	if !found {
+		return nil, false, request.Subscription
+	}
+	kind := map[string]string{"": "alert", "start": "start", "update": "activity", "end": "activity"}[request.Activity]
+	if kind != sub.Kind {
+		return nil, false, ""
+	}
+	request.Token, request.Sandbox, request.Subscription = sub.Token, map[bool]string{true: "1"}[sub.Sandbox], ""
+	out, _ = json.Marshal(request)
+	return out, true, ""
 }
 
 // A room is named by the hash of its Mac's public key, which only that Mac and its phones know.
@@ -95,11 +142,23 @@ func (r *relay) serveMac(ctx context.Context, name string, mac *peer) {
 
 	apnsPushes, fcmPushes, since := 0, 0, time.Now()
 	mac.read(ctx, func(message []byte) {
+		if len(message) > 1 && message[0] == frameUnsubscribe {
+			r.subscribe(name, mac, message)
+			return
+		}
 		if len(message) > 1 && message[0] == framePush && r.push != nil {
+			asked, ok, gone := r.resolve(name, message[1:])
+			if gone != "" {
+				mac.send(append([]byte{frameGone}, gone...))
+			}
+			if !ok {
+				return
+			}
+			subscription := pushedTo(message[1:])
 			if time.Since(since) > time.Minute {
 				apnsPushes, fcmPushes, since = 0, 0, time.Now()
 			}
-			_, _, android, _ := classifyPush(message[1:])
+			_, _, android, _ := classifyPush(asked)
 			if android {
 				fcmPushes++
 				if fcmPushes > pushesPerMinute {
@@ -116,10 +175,15 @@ func (r *relay) serveMac(ctx context.Context, name string, mac *peer) {
 				if err := r.push.send(context.Background(), payload, name); err != nil {
 					r.failed.Add(1)
 					log.Printf("notification not sent: %v", err)
+					// Apple or Firebase say the phone dropped this token. Nobody can be notified with it again.
+					if errors.Is(err, errGone) && subscription != "" {
+						r.subs.remove(name, subscription)
+						mac.send(append([]byte{frameGone}, subscription...))
+					}
 					return
 				}
 				r.sent.Add(1)
-			}(message[1:])
+			}(asked)
 			return
 		}
 		if len(message) < 5 || message[0] != frameData {
@@ -164,7 +228,18 @@ func (r *relay) servePhone(ctx context.Context, name string, phone *peer) {
 	}
 	r.mu.Unlock()
 
+	subscribed, since := 0, time.Now()
 	phone.read(ctx, func(message []byte) {
+		if len(message) > 1 && (message[0] == frameSubscribe || message[0] == frameUnsubscribe) {
+			if time.Since(since) > time.Minute {
+				subscribed, since = 0, time.Now()
+			}
+			if subscribed++; subscribed > subscribesPerMinute {
+				return
+			}
+			r.subscribe(name, phone, message)
+			return
+		}
 		if len(message) < 1 || message[0] != frameData {
 			return
 		}
@@ -216,4 +291,13 @@ func (r *relay) report(every time.Duration) {
 			last = now
 		}
 	}
+}
+
+// pushedTo is the subscription a push names, or empty for one that carries its token, from a Mac not yet updated.
+func pushedTo(asked []byte) string {
+	var request struct {
+		Subscription string `json:"subscription"`
+	}
+	json.Unmarshal(asked, &request)
+	return request.Subscription
 }

@@ -24,7 +24,7 @@ A phone can send a picture for an agent to look at. The Mac takes only a JPEG, P
 - Encrypted bytes, and how many.
 - For a notification: the phone's notification token, and whether an agent is waiting or done. Which session it is about travels sealed for the phone alone.
 
-It stores none of it, and its log holds totals only. It also limits what one address or one connection can do, so it is no use as a free tunnel. The limits are in [relay/README.md](../relay/README.md).
+It keeps one thing on disk: the subscriptions, each a room, an id, a notification token and which kind it is. That is how a phone stops a Mac's notifications without the Mac, and why the Mac never needs the token. Nothing it passes is stored, and its log holds totals only. It also limits what one address or one connection can do, so it is no use as a free tunnel. The limits are in [relay/README.md](../relay/README.md).
 
 ## Not covered yet
 

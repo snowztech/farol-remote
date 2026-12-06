@@ -1,5 +1,5 @@
 // The relay joins a Mac with the phones it paired, and passes bytes it cannot read.
-// It keeps nothing: a room lives in memory for as long as someone is connected to it.
+// A room lives in memory for as long as someone is connected to it. All it keeps on disk is who may be notified.
 package main
 
 import (
@@ -21,6 +21,16 @@ func main() {
 		log.Fatal(err)
 	}
 	r := newRelay(push)
+	// A file on a volume, so a phone's subscriptions outlive a deploy.
+	// Without one they last until the relay restarts, and a phone saves them again the next time it connects.
+	if path := os.Getenv("DB_PATH"); path != "" {
+		if r.subs, err = openSubscriptions(path); err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		log.Print("subscriptions kept in memory: set DB_PATH to a file on a volume to keep them across restarts")
+	}
+	go r.subs.prune(24 * time.Hour)
 	go r.report(10 * time.Minute)
 	log.Printf("farol relay on %s, notifications %s", address, map[bool]string{true: "on", false: "off"}[push != nil])
 	// A client that opens a connection and never finishes asking is dropped, so it cannot hold a place for free.

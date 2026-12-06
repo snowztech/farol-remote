@@ -1,6 +1,6 @@
 # Farol relay
 
-Joins a Mac running Farol with the phones it paired, and passes their messages. Everything it passes is encrypted between the Mac and the phone, so the relay cannot read it. It stores nothing.
+Joins a Mac running Farol with the phones it paired, and passes their messages. Everything it passes is encrypted between the Mac and the phone, so the relay cannot read it. The only thing it keeps is who may be notified, never what a notification says.
 
 Farol uses `relay.farol.sh` unless you point it at your own in Settings → Remote.
 
@@ -15,6 +15,14 @@ docker run -p 8080:8080 farol-relay
 
 Or without Docker: `go run .`. It listens on `PORT`, 8080 by default.
 
+To keep notification subscriptions across restarts, give it a volume and say where the file goes:
+
+```sh
+docker run -p 8080:8080 -v farol-relay:/data -e DB_PATH=/data/relay.db farol-relay
+```
+
+Without `DB_PATH` it keeps them in memory, and each phone saves its own again the next time it connects.
+
 Put it behind something that speaks TLS and sets `X-Real-IP` or adds to `X-Forwarded-For`, which is how the relay counts connections from one address. Then enter `wss://your.host` in Settings → Remote and turn Remote off and on.
 
 ## Deploy relay.farol.sh
@@ -28,6 +36,8 @@ make logs     # wait for: farol relay on :8080, notifications on
 It needs the Railway CLI, logged in and linked to the farol-relay project.
 
 ## Notifications
+
+A phone subscribes with the relay, not with its Mac: it sends its token with an id it made at random, and tells the Mac the id over their encrypted channel. The Mac asks for a notification by that id and never sees the token. So a phone can stop a Mac's notifications while the Mac is off, and either side can stop them at once. When Apple or Firebase say a token is gone, the relay drops it and tells the Mac. One no phone renewed in 90 days is dropped too. A Mac from before subscriptions still sends the token itself, and that still works.
 
 The relay asks Apple or Firebase to notify a phone when the host says an agent is waiting or has finished. Each provider is optional: without its credentials, the relay and the other provider still work.
 
@@ -61,6 +71,9 @@ To stay useful under abuse it turns away what a real Mac or phone never does:
 | What one connection may send | 512 KB a second, after a burst of 2 MB |
 | Notifications one host may ask for | 20 APNs and 20 FCM a minute |
 | Phones in one room | 8 |
+| Subscriptions in one room | 32 |
+| Subscriptions in all | 200,000 |
+| Subscriptions one connection may save or remove | 12 a minute |
 
 ## How it is laid out
 
@@ -72,6 +85,7 @@ To stay useful under abuse it turns away what a real Mac or phone never does:
 | `push.go` | Asking Apple to notify an iPhone |
 | `pushers.go`, `fcm.go` | Routing Android tokens to Firebase and sending FCM data messages |
 | `limits.go` | Counting who is connected, and refusing past the limits |
+| `subscriptions.go` | Who may be notified for each room, in SQLite |
 | `frames.go` | The one byte that says what a message is |
 
 `GET /healthz` answers `ok` for health checks.
