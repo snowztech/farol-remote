@@ -2,7 +2,7 @@
 
 Answer your coding agents from your phone. [Farol](https://github.com/snowztech/farol) shows its sessions to a phone you paired and types what you reply. Everything is encrypted between the two, so nothing in between can read it.
 
-[Relay status](https://status.pingbuddy.io/farol-relay)
+[![status](https://status.farol.sh/api/status/badge.svg)](https://status.farol.sh)
 
 ## Use it
 
