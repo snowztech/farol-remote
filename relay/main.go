@@ -24,8 +24,11 @@ func main() {
 	// A file on a volume, so a phone's subscriptions outlive a deploy.
 	// Without one they last until the relay restarts, and a phone saves them again the next time it connects.
 	if path := os.Getenv("DB_PATH"); path != "" {
-		if r.subs, err = openSubscriptions(path); err != nil {
-			log.Fatal(err)
+		// Relaying matters more than keeping subscriptions, so a file that will not open is no reason to stop.
+		if subs, err := openSubscriptions(path); err != nil {
+			log.Printf("subscriptions kept in memory: %v", err)
+		} else {
+			r.subs = subs
 		}
 	} else {
 		log.Print("subscriptions kept in memory: set DB_PATH to a file on a volume to keep them across restarts")
