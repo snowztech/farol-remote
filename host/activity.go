@@ -129,7 +129,7 @@ func newActivityState(sessions []session, key []byte) activityState {
 	shown := []session{}
 	for _, s := range append(waiting, working...)[:min(4, len(waiting)+len(working))] {
 		s.Name = shorten(s.Name, 60)
-		s.Branch, s.Agent = nil, ""
+		s.Branch, s.Agent, s.Since = nil, "", 0
 		if s.Status == "waiting" {
 			s.Asking = shorten(s.Asking, askingLimit)
 		} else {

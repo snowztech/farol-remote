@@ -331,3 +331,14 @@ private func roundTrip<T: Codable & Equatable>(_ value: T) throws -> T {
     #expect(conversation.messages.map(\.id) == ["u1", "t1"], "one the phone does not have is left out")
     #expect(conversation.messages.last?.outcome == .stopped)
 }
+
+@Test func aSessionSaysSinceWhenAndAnOlderHostLeavesItOut() throws {
+    let session = RemoteSession(id: UUID(), name: "Fix it", branch: nil, status: .waiting, since: 1_796_000_000)
+    let read = try JSONDecoder().decode(RemoteSession.self, from: JSONEncoder().encode(session))
+    #expect(read.since == 1_796_000_000)
+    let older = try JSONDecoder().decode(RemoteSession.self, from: Data(#"{"id":"11111111-2222-3333-4444-555555555555","name":"a","status":"idle"}"#.utf8))
+    #expect(older.since == nil)
+    // A Live Activity has no room for it.
+    let state = RemoteActivityState([session], key: NoticeBox.newKey())
+    #expect(state.waiting == 1)
+}

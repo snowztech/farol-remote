@@ -38,6 +38,8 @@ type host struct {
 	looked time.Time
 	// What each session was doing at the last look, to notify phones of a change. Nil before the first.
 	statuses map[string]string
+	// When each session got into its status, as this host saw it change.
+	since map[string]int64
 	// Phones sent a Live Activity start and not yet the started activity's address. Another start would only stack a second one.
 	starting map[string]bool
 	// The panes sized for a phone, and the size each was given.
@@ -85,7 +87,7 @@ type phone struct {
 
 func newHost(key deviceKey, store store, terminal terminal) *host {
 	return &host{key: key, store: store, terminal: terminal, send: func([]byte) {}, phones: map[uint32]*phone{}, seen: map[string]*seenCommands{},
-		transcripts: map[string]*agent.Transcript{}, pasted: map[string]paste{}, opened: map[string]string{}, starting: map[string]bool{}}
+		transcripts: map[string]*agent.Transcript{}, pasted: map[string]paste{}, opened: map[string]string{}, starting: map[string]bool{}, since: map[string]int64{}}
 }
 
 // connected is called with each new connection to the relay, which numbers the phones again.
