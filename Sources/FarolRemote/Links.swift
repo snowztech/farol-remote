@@ -20,6 +20,56 @@ public enum RelayFrame: Equatable, Sendable {
     case left(UInt32)
     case online
     case offline
+    /// The relay kept a subscription, or let one go, as the side that heard this asked.
+    case saved(String)
+    /// To a Mac: the subscription it pushed to is gone, because the phone ended it or Apple dropped its token. It stops pushing there.
+    case gone(String)
+
+    /// What a subscription is for. Apple gives a phone a token for each: notifications, starting a Live Activity
+    /// with the app closed, and updating the one it shows.
+    public enum SubscriptionKind: String, Codable, Sendable {
+        case alert, start, activity
+    }
+
+    /// A subscription's id, made at random by the phone so only it and the Mac it tells know it.
+    public static func newSubscription() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    /// What a phone sends to have the relay keep its token for this room. The relay answers `saved`, and the phone then tells its Mac the id.
+    public static func subscribe(_ id: String, kind: SubscriptionKind, token: Data, sandbox: Bool) -> Data {
+        struct Request: Encodable {
+            var id, kind, token: String
+            var sandbox: Bool
+        }
+        let request = Request(id: id, kind: kind.rawValue, token: token.map { String(format: "%02x", $0) }.joined(), sandbox: sandbox)
+        return Data([6]) + ((try? JSONEncoder().encode(request)) ?? Data())
+    }
+
+    /// Ends a subscription at the relay, from the phone that forgets its Mac or the Mac that removes its phone. Nothing reaches it again.
+    public static func unsubscribe(_ id: String) -> Data {
+        Data([7]) + Data(id.utf8)
+    }
+
+    /// `push(token:…)` for a phone that subscribed: the relay finds the token, and the Mac never holds it.
+    public static func push(to subscription: String, notice: RemoteNotice, sealed: Data? = nil) -> Data {
+        var request = ["subscription": subscription, "notice": notice.rawValue]
+        if let sealed { request["sealed"] = sealed.base64EncodedString() }
+        return Data([5]) + ((try? JSONEncoder().encode(request)) ?? Data())
+    }
+
+    /// `activity(token:…)` for a phone that subscribed.
+    public static func activity(to subscription: String, event: ActivityEvent, urgent: Bool, state: RemoteActivityState) -> Data {
+        struct Request: Encodable {
+            var subscription, activity: String
+            var waiting, working: Int
+            var urgent: Bool
+            var sealed: String?
+        }
+        let request = Request(subscription: subscription, activity: event.rawValue, waiting: state.waiting, working: state.working,
+                              urgent: urgent, sealed: state.sealed)
+        return Data([5]) + ((try? JSONEncoder().encode(request)) ?? Data())
+    }
 
     /// The room a Mac and its phones meet in: the hash of the Mac's public key, which only they know.
     public static func room(for mac: Data) -> String {
@@ -74,6 +124,8 @@ public enum RelayFrame: Equatable, Sendable {
         case (2, .mac): guard let phone = number() else { return nil }; self = .left(phone)
         case (3, .phone): self = .online
         case (4, .phone): self = .offline
+        case (8, _): self = .saved(String(decoding: rest, as: UTF8.self))
+        case (9, .mac): self = .gone(String(decoding: rest, as: UTF8.self))
         default: return nil
         }
     }

@@ -165,3 +165,27 @@ private struct Pair {
     }
     #expect(command == id)
 }
+
+@Test func aPhoneSubscribesWithTheRelayAndTheMacPushesByTheId() throws {
+    let id = RelayFrame.newSubscription()
+    #expect(id.count == 32 && id.allSatisfy(\.isHexDigit) && id != RelayFrame.newSubscription())
+
+    let subscribe = RelayFrame.subscribe(id, kind: .alert, token: Data([0xAB, 0x01]), sandbox: true)
+    #expect(subscribe.first == 6)
+    let saved = try JSONSerialization.jsonObject(with: subscribe.dropFirst()) as? [String: Any]
+    #expect(saved?["id"] as? String == id && saved?["kind"] as? String == "alert")
+    #expect(saved?["token"] as? String == "ab01" && saved?["sandbox"] as? Bool == true)
+    #expect(RelayFrame.unsubscribe(id) == Data([7]) + Data(id.utf8))
+
+    // The Mac names the subscription and never the token.
+    let push = try JSONDecoder().decode([String: String].self, from: RelayFrame.push(to: id, notice: .waiting).dropFirst())
+    #expect(push == ["subscription": id, "notice": "waiting"])
+    let activity = RelayFrame.activity(to: id, event: .update, urgent: false, state: RemoteActivityState(waiting: 1, working: 2, sealed: nil))
+    let update = try JSONSerialization.jsonObject(with: activity.dropFirst()) as? [String: Any]
+    #expect(update?["subscription"] as? String == id && update?["token"] == nil && update?["activity"] as? String == "update")
+
+    #expect(RelayFrame(Data([8]) + Data(id.utf8), readBy: .phone) == .saved(id))
+    #expect(RelayFrame(Data([8]) + Data(id.utf8), readBy: .mac) == .saved(id))
+    #expect(RelayFrame(Data([9]) + Data(id.utf8), readBy: .mac) == .gone(id))
+    #expect(RelayFrame(Data([9]) + Data(id.utf8), readBy: .phone) == nil)
+}

@@ -85,8 +85,24 @@ func (s store) add(paired device) error {
 }
 
 // forget stops letting a phone in, and stops notifying it and updating its Live Activity.
+// Its subscriptions are ended at the relay the next time this host is connected.
 func (s store) forget(key []byte) error {
 	if err := s.saveDevices(without(s.devices(), key)); err != nil {
+		return err
+	}
+	ending := s.unsubscribing()
+	for _, t := range s.pushTargets() {
+		if bytes.Equal(t.Device, key) {
+			ending = append(ending, t.Subscription, t.StartsSubscription)
+		}
+	}
+	for _, t := range s.activityTargets() {
+		if bytes.Equal(t.Device, key) {
+			ending = append(ending, t.Subscription)
+		}
+	}
+	ending = slices.DeleteFunc(ending, func(id string) bool { return id == "" })
+	if err := s.saveUnsubscribing(ending); err != nil {
 		return err
 	}
 	pushes := slices.DeleteFunc(s.pushTargets(), func(t pushTarget) bool { return bytes.Equal(t.Device, key) })
@@ -142,4 +158,45 @@ func (s store) lock() bool {
 	}
 	lockFile = file
 	return syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+// unsubscribing is the subscriptions of forgotten phones that the relay has not yet let go.
+func (s store) unsubscribing() []string {
+	var ids []string
+	if text, err := os.ReadFile(filepath.Join(s.dir, "unsubscribe.json")); err == nil {
+		json.Unmarshal(text, &ids)
+	}
+	return ids
+}
+
+func (s store) saveUnsubscribing(ids []string) error {
+	text, _ := json.Marshal(slices.Compact(slices.Sorted(slices.Values(ids))))
+	return s.write("unsubscribe.json", text)
+}
+
+// subscriptionGone forgets a subscription the relay let go or no longer has, wherever this host kept it.
+func (s store) subscriptionGone(id string) {
+	if id == "" {
+		return
+	}
+	if ids := s.unsubscribing(); slices.Contains(ids, id) {
+		s.saveUnsubscribing(slices.DeleteFunc(ids, func(each string) bool { return each == id }))
+	}
+	pushes, changed := s.pushTargets(), false
+	for i := range pushes {
+		if pushes[i].Subscription == id {
+			pushes[i].Subscription, changed = "", true
+		}
+		if pushes[i].StartsSubscription == id {
+			pushes[i].StartsSubscription, changed = "", true
+		}
+	}
+	if changed {
+		text, _ := json.MarshalIndent(pushes, "", "  ")
+		s.write("notify.json", text)
+	}
+	activities := s.activityTargets()
+	if kept := slices.DeleteFunc(slices.Clone(activities), func(t activityTarget) bool { return t.Subscription == id }); len(kept) != len(activities) {
+		s.saveActivityTargets(kept)
+	}
 }

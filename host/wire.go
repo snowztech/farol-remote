@@ -157,6 +157,14 @@ type command struct {
 			Key     []byte   `json:"key"`
 			Starts  []byte   `json:"starts"`
 		} `json:"notify"`
+		// Where to notify this phone, as subscriptions it saved with the relay. Replaces Notify and Activity.
+		Subscribed *struct {
+			Alerts   *string  `json:"alerts"`
+			Starts   *string  `json:"starts"`
+			Activity *string  `json:"activity"`
+			Notices  []string `json:"notices"`
+			Key      []byte   `json:"key"`
+		} `json:"subscribed"`
 		// Where Apple can reach the Live Activity this phone started.
 		Activity *struct {
 			Token   []byte `json:"token"`
@@ -215,7 +223,7 @@ func event(name string, body any) []byte {
 }
 
 // What this host can do beyond screens and typing, by the names RemoteFeature gives them.
-var features = []string{"conversation", "requests", "commands", "attachments", "terminal", "notifications", "sessions", "changes", "vt", "fit"}
+var features = []string{"conversation", "requests", "commands", "attachments", "terminal", "notifications", "sessions", "changes", "vt", "fit", "subscriptions"}
 
 // helloEvent says the version this host speaks, what to call it, and what it can do.
 func helloEvent(name string) []byte {
@@ -329,6 +337,13 @@ const (
 	frameOffline
 	// Have Apple notify one of this host's phones, which may not be connected at all.
 	framePush
+	frameSubscribe
+	// End a phone's subscription at the relay, once this host forgets the phone.
+	frameUnsubscribe
+	// The relay let a subscription go, as asked.
+	frameSaved
+	// The subscription a push named is gone: the phone ended it, or Apple dropped its token.
+	frameGone
 )
 
 func toPhone(id uint32, payload []byte) []byte {

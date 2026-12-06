@@ -28,4 +28,10 @@ A host that also advertises `fit` takes the phone's size, sent as `fit(session:c
 
 The host always sends the session list and the screen in full, so a phone that missed some has nothing to replay. The screen goes only while the phone shows the terminal, or while the agent waits on something its hooks did not describe. What a waiting agent asks comes as a `request`, and the phone answers it by its id, so a late answer is refused rather than typed into the next prompt. A command carries its own id, so one that arrives twice is carried out once.
 
+## Notifications
+
+A phone subscribes with the relay rather than giving its host its tokens. For each token Apple gives it (notifications, starting a Live Activity, updating the one it shows) it makes a random id and sends `subscribe` to the relay, which answers `saved`. It then tells a host that advertises `subscriptions` the ids with `subscribed(alerts:starts:activity:notices:key:)`, in place of `notify` and `activity`. The host pushes by id and never holds a token.
+
+Either side ends a subscription with `unsubscribe`: the phone when it forgets a host, which works with the host off, and the host when it forgets a phone. A push to an id the relay no longer has, or whose token Apple dropped, comes back to the host as `gone`, and the host stops pushing there. Hosts that do not advertise `subscriptions` still get `notify` and `activity` with tokens.
+
 How a connection is set up is in [security.md](security.md).

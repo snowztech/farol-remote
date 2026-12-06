@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -92,12 +93,25 @@ func (h *host) connected(send func([]byte)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.send, h.phones = send, map[uint32]*phone{}
+	h.unsubscribe()
+}
+
+// unsubscribe ends at the relay the subscriptions of phones this host forgot, until the relay says it let each go.
+// Kept in a file, since `farol-host forget` runs with no connection.
+func (h *host) unsubscribe() {
+	for _, id := range h.store.unsubscribing() {
+		h.send(append([]byte{frameUnsubscribe}, id...))
+	}
 }
 
 // receive takes one message from the relay.
 func (h *host) receive(message []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if len(message) > 1 && (message[0] == frameSaved || message[0] == frameGone) {
+		h.store.subscriptionGone(string(message[1:]))
+		return
+	}
 	if len(message) < 5 {
 		return
 	}
@@ -231,8 +245,25 @@ func (h *host) run(id uint32, p *phone, plain []byte) {
 		if err := h.store.savePushTarget(pushTarget{Device: p.device.Key, Token: n.Token, Sandbox: n.Sandbox, Notices: n.Notices, Key: n.Key, Starts: n.Starts}); err != nil {
 			log.Printf("where to notify %q could not be kept: %v", p.device.Name, err)
 		}
+	case a.Subscribed != nil:
+		s := a.Subscribed
+		target := pushTarget{Device: p.device.Key, Notices: s.Notices, Key: s.Key}
+		if s.Alerts != nil {
+			target.Subscription = *s.Alerts
+		}
+		if s.Starts != nil {
+			target.StartsSubscription = *s.Starts
+		}
+		if err := h.store.savePushTarget(target); err != nil {
+			log.Printf("where to notify %q could not be kept: %v", p.device.Name, err)
+		}
+		if s.Activity != nil {
+			h.activityStarted(p.device.Key, activityTarget{Subscription: *s.Activity}, h.terminal.sessions())
+		} else {
+			h.store.saveActivityTargets(slices.DeleteFunc(h.store.activityTargets(), func(t activityTarget) bool { return bytes.Equal(t.Device, p.device.Key) }))
+		}
 	case a.Activity != nil:
-		h.activityStarted(p.device.Key, a.Activity.Token, a.Activity.Sandbox, h.terminal.sessions())
+		h.activityStarted(p.device.Key, activityTarget{Token: a.Activity.Token, Sandbox: a.Activity.Sandbox}, h.terminal.sessions())
 	case a.History != nil && a.History.Vt:
 		if text, ok := h.terminal.vtHistory(a.History.Session); ok {
 			h.tell(id, p, vtHistoryEvent(a.History.Session, lastLines(text, maxVTHistory)))
@@ -277,6 +308,7 @@ func (h *host) run(id uint32, p *phone, plain []byte) {
 		}
 		h.tell(id, p, doneEvent(c.ID))
 		delete(h.phones, id)
+		h.unsubscribe()
 	case a.Task != nil:
 		h.tell(id, p, refusedEvent(c.ID, "This machine cannot start tasks from the phone yet."))
 	case c.ID != "":
