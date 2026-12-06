@@ -26,7 +26,8 @@
     "{\"action\":{\"input\":{\"data\":\"G1tB\",\"session\":\"11111111-2222-3333-4444-555555555555\"}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}",
     "{\"action\":{\"terminal\":{\"open\":true,\"session\":\"11111111-2222-3333-4444-555555555555\",\"stream\":true,\"vt\":true}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}",
     "{\"action\":{\"resync\":{\"session\":\"11111111-2222-3333-4444-555555555555\"}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}",
-    "{\"action\":{\"fit\":{\"cols\":48,\"rows\":22,\"session\":\"11111111-2222-3333-4444-555555555555\"}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}"
+    "{\"action\":{\"fit\":{\"cols\":48,\"rows\":22,\"session\":\"11111111-2222-3333-4444-555555555555\"}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}",
+    "{\"action\":{\"subscribed\":{\"activity\":\"c3\",\"alerts\":\"a1\",\"key\":\"BQ==\",\"notices\":[\"done\"]}},\"id\":\"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE\"}"
   ],
   "events" : [
     "{\"options\":{\"agent\":\"claude\",\"agents\":[{\"id\":\"claude\",\"name\":\"Claude Code\"}],\"projects\":[{\"id\":\"\\/home\\/me\\/shelf\",\"name\":\"shelf\"}]}}",

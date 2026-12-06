@@ -1,10 +1,12 @@
 # Farol relay
 
+[![status](https://status.farol.sh/api/status/badge.svg)](https://status.farol.sh)
+
 Joins a Mac running Farol with the phones it paired, and passes their messages. Everything it passes is encrypted between the Mac and the phone, so the relay cannot read it. The only thing it keeps is who may be notified, never what a notification says.
 
 Farol uses `relay.farol.sh` unless you point it at your own in Settings → Remote.
 
-The public relay's [status page](https://status.pingbuddy.io/farol-relay) monitors `https://relay.farol.sh/healthz` from outside Railway.
+The public relay's [status page](https://status.farol.sh) monitors `https://relay.farol.sh/healthz` from outside Railway.
 
 ## Run your own
 

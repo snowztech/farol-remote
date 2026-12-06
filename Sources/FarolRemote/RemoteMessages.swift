@@ -40,11 +40,13 @@ public enum RemoteFeature: String, CaseIterable, Sendable {
     case fit
     /// The terminal as one stream: `vtSnapshot` once, then what the program writes as `vtData`, for a phone that asks with `stream`.
     case vtStream
+    /// Notifies a phone through subscriptions it saved with the relay, given in `subscribed`, so it never holds the phone's tokens.
+    case subscriptions
 
     /// What a host can do, from what it said. One that said nothing is a Mac from before hosts said, which did legacy operations.
     /// A name this phone does not know is from a newer host, and is left out.
     public static func of(_ names: [String]?) -> Set<RemoteFeature> {
-        guard let names else { return Set(allCases).subtracting([.questionForms, .tasks, .vt, .fit, .vtStream]) }
+        guard let names else { return Set(allCases).subtracting([.questionForms, .tasks, .vt, .fit, .vtStream, .subscriptions]) }
         return Set(names.compactMap(RemoteFeature.init(rawValue:)))
     }
 }
@@ -398,6 +400,11 @@ public struct RemoteCommand: Codable, Equatable, Sendable {
         /// Where Apple can reach the Live Activity this phone started, to keep it current while the app is closed.
         /// A Mac that does not know it refuses it, and the phone goes on without updates.
         case activity(token: Data, sandbox: Bool)
+        /// Where to notify this phone, as subscriptions it saved with the relay. Sent to a host that says `subscriptions`,
+        /// in place of `notify` and `activity`: the host pushes by id, never holds a token, and the phone can end them without it.
+        /// `alerts` is for notifications, `starts` for starting a Live Activity with the app closed, `activity` for the one it shows.
+        /// `notices` and `key` are as in `notify`. Each send replaces the last, so a nil id is one the phone ended.
+        case subscribed(alerts: String?, starts: String?, activity: String?, notices: [RemoteNotice]? = nil, key: Data? = nil)
         /// What scrolled off the top of a session's screen. Asked for once, when someone wants to read back.
         /// With `vt`, a host that says `vt` answers with `vtHistory` instead.
         case history(session: UUID, vt: Bool? = nil)

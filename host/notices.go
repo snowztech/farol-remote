@@ -26,6 +26,9 @@ type pushTarget struct {
 	Key []byte `json:"key"`
 	// Where Apple can start a Live Activity on this phone with the app closed. Nil before iOS 17.2.
 	Starts []byte `json:"starts"`
+	// The phone's subscriptions at the relay, from `subscribed`, in place of Token and Starts. This host never holds its tokens then.
+	Subscription       string `json:"subscription,omitempty"`
+	StartsSubscription string `json:"startsSubscription,omitempty"`
 }
 
 func (s store) pushTargets() []pushTarget {
@@ -65,16 +68,27 @@ func (h *host) notice(sessions []session) {
 			if find(devices, target.Device) == nil || (target.Notices != nil && !slices.Contains(target.Notices, s.Status)) {
 				continue
 			}
-			h.send(pushFrame(target, s))
+			if frame := pushFrame(target, s); frame != nil {
+				h.send(frame)
+			}
 		}
 	}
 }
 
 // pushFrame asks the relay to have Apple notify one phone, written as the Swift package's RelayFrame.push.
+// Nil for a phone that ended its notifications.
 func pushFrame(target pushTarget, s session) []byte {
-	request := map[string]string{"token": hex.EncodeToString(target.Token), "notice": s.Status, "sandbox": ""}
-	if target.Sandbox {
-		request["sandbox"] = "1"
+	request := map[string]string{"notice": s.Status}
+	switch {
+	case target.Subscription != "":
+		request["subscription"] = target.Subscription
+	case target.Token != nil:
+		request["token"], request["sandbox"] = hex.EncodeToString(target.Token), ""
+		if target.Sandbox {
+			request["sandbox"] = "1"
+		}
+	default:
+		return nil
 	}
 	if sealed := sealNotice(target.Key, s); sealed != nil {
 		request["sealed"] = base64.StdEncoding.EncodeToString(sealed)

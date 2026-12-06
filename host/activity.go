@@ -15,10 +15,12 @@ import (
 
 // An activityTarget is where Apple can reach the Live Activity a phone started, and the sessions it last showed, so only a change is sent.
 type activityTarget struct {
-	Device  []byte    `json:"device"`
-	Token   []byte    `json:"token"`
-	Sandbox bool      `json:"sandbox"`
-	Shown   []session `json:"shown"`
+	Device  []byte `json:"device"`
+	Token   []byte `json:"token"`
+	Sandbox bool   `json:"sandbox"`
+	// The phone's subscription at the relay, in place of Token.
+	Subscription string    `json:"subscription,omitempty"`
+	Shown        []session `json:"shown"`
 }
 
 func (s store) activityTargets() []activityTarget {
@@ -35,10 +37,11 @@ func (s store) saveActivityTargets(targets []activityTarget) {
 }
 
 // activityStarted keeps where to reach the Live Activity a phone just started.
-func (h *host) activityStarted(device, token []byte, sandbox bool, sessions []session) {
+func (h *host) activityStarted(device []byte, where activityTarget, sessions []session) {
 	delete(h.starting, string(device))
 	targets := slices.DeleteFunc(h.store.activityTargets(), func(t activityTarget) bool { return string(t.Device) == string(device) })
-	h.store.saveActivityTargets(append(targets, activityTarget{Device: device, Token: token, Sandbox: sandbox}))
+	where.Device = device
+	h.store.saveActivityTargets(append(targets, where))
 	h.updateActivities(sessions)
 }
 
@@ -69,7 +72,7 @@ func (h *host) updateActivities(sessions []session) {
 		if state.quiet() {
 			event = "end"
 		}
-		h.send(activityFrame(target.Token, target.Sandbox, event, urgent, state))
+		h.send(activityFrame(target.Token, target.Subscription, target.Sandbox, event, urgent, state))
 		if !state.quiet() {
 			target.Shown = busy
 			kept = append(kept, target)
@@ -84,12 +87,12 @@ func (h *host) updateActivities(sessions []session) {
 	}
 	for _, target := range pushes {
 		device := string(target.Device)
-		if target.Starts == nil || h.hasOpen(target.Device) || h.starting[device] ||
+		if (target.Starts == nil && target.StartsSubscription == "") || h.hasOpen(target.Device) || h.starting[device] ||
 			slices.ContainsFunc(kept, func(t activityTarget) bool { return string(t.Device) == device }) {
 			continue
 		}
 		h.starting[device] = true
-		h.send(activityFrame(target.Starts, target.Sandbox, "start", true, newActivityState(sessions, target.Key)))
+		h.send(activityFrame(target.Starts, target.StartsSubscription, target.Sandbox, "start", true, newActivityState(sessions, target.Key)))
 	}
 }
 
@@ -155,11 +158,16 @@ func sealSessions(key []byte, shown []session) string {
 func (s activityState) quiet() bool { return s.waiting == 0 && s.working == 0 }
 
 // activityFrame asks the relay to start, update or end a Live Activity, written as the Swift package's RelayFrame.activity.
-func activityFrame(token []byte, sandbox bool, event string, urgent bool, state activityState) []byte {
-	request := map[string]any{"token": hex.EncodeToString(token), "sandbox": "", "activity": event,
-		"waiting": state.waiting, "working": state.working, "urgent": urgent}
-	if sandbox {
-		request["sandbox"] = "1"
+// A subscription goes in place of the token when the phone gave one.
+func activityFrame(token []byte, subscription string, sandbox bool, event string, urgent bool, state activityState) []byte {
+	request := map[string]any{"activity": event, "waiting": state.waiting, "working": state.working, "urgent": urgent}
+	if subscription != "" {
+		request["subscription"] = subscription
+	} else {
+		request["token"], request["sandbox"] = hex.EncodeToString(token), ""
+		if sandbox {
+			request["sandbox"] = "1"
+		}
 	}
 	if state.sealed != "" {
 		request["sealed"] = state.sealed
