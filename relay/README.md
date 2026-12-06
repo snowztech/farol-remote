@@ -35,6 +35,8 @@ make logs     # wait for: farol relay on :8080, notifications on
 
 It needs the Railway CLI, logged in and linked to the farol-relay project.
 
+The service has a volume at `/data` and `DB_PATH=/data/relay.db`. Railway mounts volumes as root, so it also sets `RAILWAY_RUN_UID=0`: without it the relay cannot write there, and keeps subscriptions in memory.
+
 ## Notifications
 
 A phone subscribes with the relay, not with its Mac: it sends its token with an id it made at random, and tells the Mac the id over their encrypted channel. The Mac asks for a notification by that id and never sees the token. So a phone can stop a Mac's notifications while the Mac is off, and either side can stop them at once. When Apple or Firebase say a token is gone, the relay drops it and tells the Mac. One no phone renewed in 90 days is dropped too. A Mac from before subscriptions still sends the token itself, and that still works.
