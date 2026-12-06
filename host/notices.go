@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"golang.org/x/crypto/chacha20poly1305"
 )
@@ -51,8 +52,19 @@ func (s store) savePushTarget(target pushTarget) error {
 func (h *host) notice(sessions []session) {
 	before := h.statuses
 	h.statuses = map[string]string{}
-	for _, s := range sessions {
+	now := time.Now().Unix()
+	for i, s := range sessions {
 		h.statuses[s.ID] = s.Status
+		// Only a change this host saw: the first look cannot know since when a session is as it is.
+		if before != nil && before[s.ID] != s.Status {
+			h.since[s.ID] = now
+		}
+		sessions[i].Since = h.since[s.ID]
+	}
+	for id := range h.since {
+		if _, open := h.statuses[id]; !open {
+			delete(h.since, id)
+		}
 	}
 	if before == nil {
 		return

@@ -209,6 +209,8 @@ type session struct {
 	Asking string `json:"asking,omitempty"`
 	// The tmux window, like @3, so Farol on a Mac can attach to it over ssh.
 	Window string `json:"window,omitempty"`
+	// When it got into its status, in seconds since 1970. Zero, and left out, when this host has not seen it change.
+	Since int64 `json:"since,omitempty"`
 }
 
 // What the host tells the phone. The sessions and the screen are always sent in full, so a phone that missed some has nothing to replay.

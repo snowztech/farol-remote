@@ -257,7 +257,7 @@ func TestAPhoneThatScannedTheCodeSeesTheSessions(t *testing.T) {
 		t.Fatal("the code is still there after it was used")
 	}
 	b.connect()
-	same(t, b.ask("hello", `{"hello":{"version":1}}`), helloEvent(hostName()), sessionsEvent(b.terminal.sessions()))
+	same(t, b.ask("hello", `{"hello":{"version":1}}`), helloEvent(hostName()), b.listed())
 }
 
 func TestACodeWorksOnce(t *testing.T) {
@@ -486,7 +486,7 @@ func TestAPhoneAnswersWhatTheAgentAsksOnce(t *testing.T) {
 	b.ready()
 	asked := &agent.Request{ID: "toolu_1", Title: "Which database?", Choices: []agent.Choice{{Label: "SQLite"}, {Label: "Postgres"}}}
 	b.terminal.agent = agentState{status: "waiting", started: true, request: asked}
-	same(t, b.ask("w", watch(fakeSession)), sessionsEvent(b.terminal.sessions()), conversationEvent(fakeSession, nil, latest, false), requestEvent(fakeSession, asked), screenEvent(fakeSession, "typed: "))
+	same(t, b.ask("w", watch(fakeSession)), b.listed(), conversationEvent(fakeSession, nil, latest, false), requestEvent(fakeSession, asked), screenEvent(fakeSession, "typed: "))
 
 	same(t, b.ask("a", answer(fakeSession, "toolu_1", 2)), doneEvent("a"), requestEvent(fakeSession, nil), screenEvent(fakeSession, "typed: 2"))
 	// A second tap, before the agent moved on, is not typed into what it asks next.
@@ -816,5 +816,35 @@ func TestANoticeAndALiveActivitySayWhatAWaitingSessionAsks(t *testing.T) {
 	sealed, _ = base64.StdEncoding.DecodeString(state.sealed)
 	if len(state.sealed) > 2000 || strings.Contains(open(sealed), "asking") {
 		t.Fatalf("sealed %d characters", len(state.sealed))
+	}
+}
+
+// listed is the session list as the host sends it, with when each got into its status as the host saw it.
+func (b *bench) listed() []byte {
+	sessions := b.terminal.sessions()
+	for i := range sessions {
+		sessions[i].Since = b.host.since[sessions[i].ID]
+	}
+	return sessionsEvent(sessions)
+}
+
+func TestASessionSaysSinceWhenItIsAsItIs(t *testing.T) {
+	b := newBench(t)
+	b.terminal.agent = agentState{status: "working", started: true}
+	b.ready()
+	b.tick()
+	if b.host.since[fakeSession] != 0 {
+		t.Fatal("knew since when on the first look")
+	}
+	b.terminal.agent.status = "waiting"
+	before := time.Now().Unix()
+	b.tick()
+	if since := b.host.since[fakeSession]; since < before || since > time.Now().Unix() {
+		t.Fatalf("since %d", since)
+	}
+	first := b.host.since[fakeSession]
+	b.tick()
+	if b.host.since[fakeSession] != first {
+		t.Fatal("moved while the status stayed the same")
 	}
 }

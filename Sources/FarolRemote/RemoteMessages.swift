@@ -84,9 +84,12 @@ public struct RemoteSession: Codable, Equatable, Identifiable, Sendable {
     public var asking: String?
     /// The tmux window on a server, like "@3", so a Mac can attach to it over ssh. Nil from Farol on a Mac.
     public var window: String?
+    /// When it got into its status, in seconds since 1970, so a phone can sort by it and say how long it waits.
+    /// Nil when the host does not know, like for a session already idle when it started, and from a host from before.
+    public var since: Int?
 
     public init(id: UUID, name: String, branch: String?, status: RemoteStatus, agent: String? = nil, asking: String? = nil,
-                window: String? = nil) {
+                window: String? = nil, since: Int? = nil) {
         self.id = id
         self.name = name
         self.branch = branch
@@ -94,6 +97,7 @@ public struct RemoteSession: Codable, Equatable, Identifiable, Sendable {
         self.agent = agent
         self.asking = asking
         self.window = window
+        self.since = since
     }
 }
 
