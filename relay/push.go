@@ -72,9 +72,11 @@ func newPusher() (*pusher, error) {
 }
 
 type pushRequest struct {
-	Token   string `json:"token"`
-	Notice  string `json:"notice"`
-	Sandbox string `json:"sandbox"`
+	// Who to notify: a subscription the phone saved with the relay. Token is only for Macs from before subscriptions.
+	Subscription string `json:"subscription,omitempty"`
+	Token        string `json:"token"`
+	Notice       string `json:"notice"`
+	Sandbox      string `json:"sandbox"`
 	// Which session it is about, sealed by the Mac for the phone. The relay cannot open it, and only passes it on.
 	Sealed string `json:"sealed"`
 	// Set for a Live Activity instead of a notification: "start", "update" or "end". The relay writes the rest from the two counts.
@@ -84,6 +86,9 @@ type pushRequest struct {
 	// An agent just started waiting. Only then is it worth Apple's budget for urgent Live Activity pushes.
 	Urgent bool `json:"urgent"`
 }
+
+// The phone no longer has the token: the app was deleted, or it was given a new one.
+var errGone = errors.New("the phone dropped this token")
 
 var activityEvents = map[string]bool{"start": true, "update": true, "end": true}
 
@@ -181,6 +186,9 @@ func (p *pusher) send(ctx context.Context, asked []byte, room string) error {
 			Reason string `json:"reason"`
 		}
 		json.NewDecoder(io.LimitReader(answer.Body, 1024)).Decode(&why)
+		if answer.StatusCode == http.StatusGone || why.Reason == "BadDeviceToken" || why.Reason == "Unregistered" {
+			return fmt.Errorf("apple refused: %s %s: %w", answer.Status, why.Reason, errGone)
+		}
 		return fmt.Errorf("apple refused: %s %s", answer.Status, why.Reason)
 	}
 	return nil

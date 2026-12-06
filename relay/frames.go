@@ -14,6 +14,12 @@ const (
 	frameOffline
 	// From the Mac: have Apple notify one of its phones, which may not be connected at all.
 	framePush
+	// A phone saves its token for a room's notifications, or either side takes one away. The relay answers with frameSaved.
+	frameSubscribe
+	frameUnsubscribe
+	frameSaved
+	// To a Mac: the subscription it pushed to is gone, so it can stop pushing to it.
+	frameGone
 )
 
 func numbered(kind byte, id uint32, payload []byte) []byte {
